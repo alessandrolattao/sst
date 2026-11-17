@@ -66,6 +66,7 @@ var SST_DEV_INVOCATION_LOGS_TOTAL = os.Getenv("SST_DEV_INVOCATION_LOGS_TOTAL")
 var SST_DEV_HTTP_PUBLISH = isTrue("SST_DEV_HTTP_PUBLISH")
 
 var SST_NO_BUN = isTrue("NO_BUN") || isTrue("SST_NO_BUN")
+var SST_PULUMI_JOURNALING = isTrue("SST_PULUMI_JOURNALING")
 
 func isTrue(name string) bool {
 	val, ok := os.LookupEnv(name)
