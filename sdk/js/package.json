@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "sst",
+  "name": "@alessandrolattao/sst",
   "type": "module",
   "sideEffects": [
     "./dist/pulumi/index.js"
@@ -9,7 +9,7 @@
   "main": "./dist/index.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sst-community/sst.git"
+    "url": "git+https://github.com/alessandrolattao/sst.git"
   },
   "license": "MIT",
   "exports": {
@@ -88,5 +88,6 @@
     "@pulumi/pulumi": {
       "optional": true
     }
-  }
+  },
+  "description": "SST CLI fork with a parallel Go build pipeline"
 }
