@@ -183,6 +183,9 @@ func (p *Project) run(ctx context.Context, input *StackInput) error {
 		return err
 	}
 
+	// before Pulumi starts rewriting the state file
+	p.Runtime.LoadDeployed(workdir.state())
+
 	completed, err := getCompletedEvent(ctx, passphrase, workdir, p.speaks())
 	if err != nil {
 		bus.Publish(&BuildFailedEvent{

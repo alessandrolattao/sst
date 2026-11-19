@@ -80,6 +80,9 @@ type BuildInput struct {
 	// Commands, when it's given, builds and runs the function instead of the
 	// runtime its runtime setting names
 	Commands *CommandSettings `json:"commands,omitempty"`
+	// Code is where the caller zips the build. Set by a caller that can keep
+	// the deployed zip when the build would produce the same files.
+	Code string `json:"code,omitempty"`
 }
 
 // Platform is the folder of SST's platform files a build reads: the app's
@@ -108,6 +111,11 @@ type BuildOutput struct {
 	// once measures it from when its build starts, so the wait for a free slot
 	// isn't counted; for the others it's the whole build.
 	Duration time.Duration `json:"-"`
+	// Signature of the build, when the runtime can sign one.
+	Signature string `json:"signature,omitempty"`
+	// Deployed is the key of the zip the function already runs. Set when the
+	// build was skipped because it would produce that same zip.
+	Deployed string `json:"deployed,omitempty"`
 }
 
 // BuildEvent says a function was built for a deploy. In sst dev the function
@@ -136,6 +144,9 @@ type Collection struct {
 	// the runtime each function was last built with, which runs it
 	mu    sync.Mutex
 	built map[string]Runtime
+	// what the state says each function runs, see deployed.go
+	deployedMut sync.RWMutex
+	deployed    map[string]deployedCode
 }
 
 func NewCollection(platform string, runtimes ...Runtime) *Collection {
@@ -221,6 +232,11 @@ func (c *Collection) Build(ctx context.Context, input *BuildInput) (*BuildOutput
 		c.mu.Unlock()
 	}
 
+	signature, signedHandler := c.sign(ctx, input)
+	if key := c.deployedKey(input, signature); key != "" {
+		return &BuildOutput{Out: out, Handler: signedHandler, Errors: []string{}, Sourcemaps: []string{}, Signature: signature, Deployed: key}, nil
+	}
+
 	if input.Bundle == "" {
 		// skip removing in dev mode so running workers don't lose their bundle files
 		if !input.Dev {
@@ -251,6 +267,7 @@ func (c *Collection) Build(ctx context.Context, input *BuildInput) (*BuildOutput
 	}
 
 	result.Out = out
+	result.Signature = signature
 	if result.Sourcemaps == nil {
 		result.Sourcemaps = []string{}
 	}
