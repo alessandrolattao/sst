@@ -23,8 +23,9 @@ name: Fork Sync Upstream
 # a required reviewer belongs if that trade is not acceptable.
 on:
   schedule:
-    # 05:00 UTC, after upstream's usual release hours.
-    - cron: "0 5 * * *"
+    # After upstream's usual release hours, and off the start of the hour,
+    # when GitHub delays scheduled runs and drops some of them.
+    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -45,6 +46,14 @@ jobs:
       updated: ${{ steps.check.outputs.updated }}
       upstream_tag: ${{ steps.check.outputs.upstream_tag }}
       sha: ${{ steps.resolved.outputs.sha }}
+      # What `notify` reports: the steps that can fail, and the backup's branch,
+      # empty when none was pushed.
+      check_outcome: ${{ steps.check.outcome }}
+      backup_outcome: ${{ steps.backup.outcome }}
+      rebase_outcome: ${{ steps.rebase.outcome }}
+      verify_outcome: ${{ steps.verify.outcome }}
+      push_outcome: ${{ steps.push.outcome }}
+      backup: ${{ steps.backup.outputs.branch }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -115,6 +124,20 @@ jobs:
             echo "updated=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Push a backup of the branch
+        if: steps.check.outputs.rebase == 'true'
+        id: backup
+        # Before the rebase, so it is there whatever happens next. By sha, with
+        # no local branch: `git rebase --update-refs` would move one along with
+        # the commits. The token is only in this step, as in `Push` below.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          branch="backup/pre-sync-$(date -u +%Y%m%dT%H%M%SZ)"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$(git rev-parse HEAD):refs/heads/$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
       - name: Rebase the fork onto the new upstream
         if: steps.check.outputs.rebase == 'true'
         id: rebase
@@ -122,7 +145,6 @@ jobs:
           UPSTREAM_HEAD: ${{ steps.check.outputs.upstream_head }}
         run: |
           set -euo pipefail
-          git branch "backup/pre-sync-$(date -u +%Y%m%dT%H%M%SZ)" alessandrolattao
           # The checkout above creates only the branch it was asked for, so
           # `dev` exists solely as origin/dev. Created explicitly, because a
           # bare `git checkout dev` cannot guess it either: with upstream/dev
@@ -182,6 +204,7 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Verify the tree still builds and passes
+        id: verify
         if: steps.check.outputs.updated == 'true'
         run: |
           set -euo pipefail
@@ -205,6 +228,7 @@ jobs:
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Push
+        id: push
         if: steps.check.outputs.updated == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -222,7 +246,6 @@ jobs:
           # THEIR release pipeline on this fork.
           if [ "$REBASED" = "true" ]; then
             git push origin dev
-            git push origin "refs/heads/backup/*"
             # Force is expected: a rebase rewrites these commits by definition.
             # --force-with-lease so a push that raced with this one is not lost.
             git push --force-with-lease origin alessandrolattao
@@ -253,28 +276,58 @@ jobs:
           GH_REPO: ${{ github.repository }}
           UPSTREAM_TAG: ${{ needs.sync.outputs.upstream_tag }}
           SYNC_RESULT: ${{ needs.sync.result }}
+          CHECK_OUTCOME: ${{ needs.sync.outputs.check_outcome }}
+          BACKUP_OUTCOME: ${{ needs.sync.outputs.backup_outcome }}
+          REBASE_OUTCOME: ${{ needs.sync.outputs.rebase_outcome }}
+          VERIFY_OUTCOME: ${{ needs.sync.outputs.verify_outcome }}
+          PUSH_OUTCOME: ${{ needs.sync.outputs.push_outcome }}
+          BACKUP: ${{ needs.sync.outputs.backup }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
 
-          # A conflicted rebase and a rejected npm publish share nothing but
-          # the outcome, so the issue says which one happened and what to read.
-          # `sync` is asked first: when it fails, `publish` never ran at all.
+          # What failed decides what to read, so the issue names it: the step of
+          # the sync, or the publish that comes after it.
           if [ "$SYNC_RESULT" = "failure" ]; then
-            stage="Rebase"
-            body="Rebasing \`alessandrolattao\` onto upstream \`${UPSTREAM_TAG:-unknown}\` did not go through unattended, so nothing was published.
+            picked_up=""
+            if [ "$CHECK_OUTCOME" = "failure" ]; then
+              stage="Check"
+              what="Looking for a new upstream release failed, so nothing was rebased or published."
+            elif [ "$BACKUP_OUTCOME" = "failure" ]; then
+              stage="Backup"
+              what="Pushing the backup of \`alessandrolattao\` failed, so the rebase onto upstream \`${UPSTREAM_TAG:-unknown}\` was not tried."
+            elif [ "$REBASE_OUTCOME" = "failure" ]; then
+              stage="Rebase"
+              what="Rebasing \`alessandrolattao\` onto upstream \`${UPSTREAM_TAG:-unknown}\` did not go through, so nothing was published. A patch conflicted (the run's summary lists the files), the rebase dropped one that upstream now carries, or \`dev\` could not be fast-forwarded: the run's log says which. The first two mean upstream touched code a patch depends on, which is worth reading rather than resolving mechanically."
+              picked_up="yes"
+            elif [ "$VERIFY_OUTCOME" = "failure" ]; then
+              stage="Verification"
+              what="The tree on upstream \`${UPSTREAM_TAG:-unknown}\` does not build or does not pass, so \`alessandrolattao\` was not moved and nothing was published."
+              picked_up="yes"
+            elif [ "$PUSH_OUTCOME" = "failure" ]; then
+              stage="Push"
+              what="The tree on upstream \`${UPSTREAM_TAG:-unknown}\` built and passed, but pushing it failed, so nothing was published. \`GITHUB_TOKEN\` cannot push a commit that changes a file under \`.github/workflows\`, which an upstream release can do."
+            else
+              stage="Sync"
+              what="The sync onto upstream \`${UPSTREAM_TAG:-unknown}\` failed before its steps could say why, so nothing was published."
+            fi
+            body="$what"
+            if [ -n "$BACKUP" ]; then
+              body="$body
 
-          One of: a patch conflicted, the rebase dropped a patch upstream now carries, or the rebased tree stopped building or passing. All three mean upstream touched code a patch depends on, which is worth reading rather than resolving mechanically.
-
-          The branch as it was before the attempt is pushed as \`backup/pre-sync-*\`.
+          The branch as it was before the attempt is pushed as \`$BACKUP\`."
+            fi
+            if [ -n "$picked_up" ]; then
+              body="$body
 
           To pick it up locally:
 
           \`\`\`bash
-          git fetch upstream --tags
+          git fetch https://github.com/sst-community/sst.git --tags
           git checkout dev && git merge --ff-only v${UPSTREAM_TAG:-<release>}
           git checkout alessandrolattao && git rebase dev
           \`\`\`"
+            fi
           else
             stage="Publish"
             body="The tree is on upstream \`${UPSTREAM_TAG:-unknown}\`, it built and it passed, but publishing it to npm failed. The branch has moved on with nothing shipped.
