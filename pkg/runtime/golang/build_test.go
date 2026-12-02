@@ -200,7 +200,7 @@ func TestCaptureDeps_SubPackageHandler(t *testing.T) {
 	mustWriteFile(t, betaFile, "package main\n\nfunc main() {}\n")
 
 	r := New()
-	deps, err := r.captureDeps(context.Background(), dir, "lambdas/alpha", testIntegrationEnv(t))
+	deps, err := r.captureDeps(context.Background(), dir, "./lambdas/alpha", testIntegrationEnv(t))
 	if err != nil {
 		t.Fatalf("captureDeps: %v", err)
 	}

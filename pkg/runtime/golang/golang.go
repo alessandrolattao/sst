@@ -122,6 +122,11 @@ func (r *Runtime) Build(ctx context.Context, input *runtime.BuildInput) (*runtim
 	}
 	root := filepath.Dir(gomod)
 	src, _ := filepath.Rel(root, input.Handler)
+	// `go build` takes a path that doesn't start with a dot for a package. A
+	// handler that isn't on disk is one, such as the module's name.
+	if fs.Exists(input.Handler) {
+		src = "." + string(filepath.Separator) + src
+	}
 	out := filepath.Join(input.Out(), "bootstrap")
 	args := []string{"build"}
 	env := os.Environ()
@@ -148,9 +153,7 @@ func (r *Runtime) Build(ctx context.Context, input *runtime.BuildInput) (*runtim
 		args = append(args, deployBuildvcs)
 		env = deployEnv(env, properties.Architecture)
 	}
-	// "./" prefix forces relative path resolution; without it `go build`
-	// treats a sub-path like "commands/connect" as a stdlib package name.
-	args = append(args, "-o", out, "./"+src)
+	args = append(args, "-o", out, src)
 	cmd := process.Command("go", args...)
 	cmd.Dir = root
 	cmd.Env = env
@@ -295,7 +298,7 @@ type capturedDeps struct {
 
 func (r *Runtime) captureDeps(ctx context.Context, root, src string, env []string) (capturedDeps, error) {
 	gomodcache := r.resolveGoModCache(ctx, env)
-	cmd := process.CommandContext(ctx, "go", "list", "-deps", "-json", "./"+src)
+	cmd := process.CommandContext(ctx, "go", "list", "-deps", "-json", src)
 	cmd.Dir = root
 	cmd.Env = env
 	// Read as it comes rather than collected with Output: the process package
