@@ -124,7 +124,7 @@ for target in "linux amd64 x64" "linux arm64 arm64" "darwin arm64 arm64" "darwin
     --arg name "$SCOPE/$name" --arg version "$version" \
     --arg os "$goos" --arg cpu "$cpu" --arg commit "$commit" \
     '{name: $name, version: $version, license: "MIT", commit: $commit,
-      repository: {type: "git", url: "git+https://github.com/alessandrolattao/sst.git"},
+      repository: {type: "git", url: "git+https://github.com/alessandrolattao/sst-community.git"},
       os: [$os], cpu: [$cpu]}' > "$dir/package.json"
   # Declaring MIT without shipping its text is a claim with nothing behind it.
   cp LICENSE "$dir/LICENSE"

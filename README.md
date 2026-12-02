@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@alessandrolattao/sst"><img alt="npm" src="https://img.shields.io/npm/v/@alessandrolattao/sst.svg?style=flat-square" /></a>
-  <a href="https://github.com/alessandrolattao/sst"><img alt="fork of sst-community/sst" src="https://img.shields.io/badge/fork%20of-sst--community%2Fsst-blue?style=flat-square" /></a>
+  <a href="https://github.com/alessandrolattao/sst-community"><img alt="fork of sst-community/sst" src="https://img.shields.io/badge/fork%20of-sst--community%2Fsst-blue?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square" /></a>
 </p>
 

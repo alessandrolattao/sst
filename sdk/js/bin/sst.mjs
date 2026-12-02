@@ -17,7 +17,7 @@ if (!resolved) {
   } catch (ex) {
     console.error(
       `No "${name}" package: this fork builds for Linux (x64, arm64) and macOS (arm64, x64).\n\n` +
-        `On any other platform, build the CLI from https://github.com/alessandrolattao/sst and point SST_BIN_PATH at it:\n` +
+        `On any other platform, build the CLI from https://github.com/alessandrolattao/sst-community and point SST_BIN_PATH at it:\n` +
         `  go build -o /tmp/sst ./cmd/sst && SST_BIN_PATH=/tmp/sst npx sst <command>\n\n` +
         `Upstream's "sst" package covers every platform and behaves the same, minus the Go build changes.`,
     );
